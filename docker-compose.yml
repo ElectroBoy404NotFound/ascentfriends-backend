@@ -1,23 +1,24 @@
-version: '3.8'
 
 services:
   springboot-app:
     build: .
     restart: unless-stopped
-    container_name: springboot-container
+
     environment:
       UPLOADS_TARGETDIRECTORY: /uploads/
-
       SPRING_SERVLET_MULTIPART_MAX_FILE_SIZE: 100MB
       SPRING_SERVLET_MULTIPART_MAX_REQUEST_SIZE: 100MB
 
-    ports:
-      - "80:8081"
+    expose:
+      - "8081"
+
     networks:
       - nidofy-network
+
     volumes:
       - ./uploads:/uploads
-    entrypoint: "java -jar app.jar"
+
+    entrypoint: ["java", "-jar", "app.jar"]
 
 networks:
   nidofy-network:

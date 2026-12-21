@@ -1,6 +1,7 @@
 package me.nikunjdoke.nidofy.services;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.scheduling.annotation.Async;
@@ -14,6 +15,9 @@ public class EmailService {
     @Autowired
     private JavaMailSender mailSender;
 
+    @Value("${app.mail.from}")
+    private String mailFrom;
+    
     public static final String SIGNUP_BODY = "<table width=\"100%%\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width: 600px; margin: auto; font-family: Arial, sans-serif; border: 1px solid #dee2e6; background-color: #ffffff;\">\r\n"
     		+ "  <tr>\r\n"
     		+ "    <td style=\"background-color: #0d6efd; padding: 20px; text-align: center;\">\r\n"
@@ -116,7 +120,7 @@ public class EmailService {
 			helper.setTo(to);
 			helper.setSubject(subject);
 			helper.setText(text, true);
-//			helper.setFrom(text);
+			helper.setFrom(mailFrom);
 		} catch (MessagingException e) {
 			e.printStackTrace();
 			throw new RuntimeException(e);

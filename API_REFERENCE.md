@@ -349,6 +349,10 @@ Only images are accepted here (`jpg png webp gif`, max 15 MB each) - a photo tak
 | GET    | `/testpapers?subjectId&examType&academicYear&q&page&size` | |
 | GET    | `/subjects/{subjectId}/testpapers?...` | Same filters |
 | POST   | `/subjects/{subjectId}/testpapers` | `multipart/form-data`: `title`, `examType?`, `academicYear?` (e.g. `2025-26`), `examDate?` (`yyyy-MM-dd`), `maxMarks?`, `description?`, `paperImages` (0..), `solutionImages` (0..). At least one image overall. Order of images = page order |
+| POST   | `/subjects/{subjectId}/testpapers` | `application/json`: same fields plus `paperFileIds[]`, `solutionFileIds[]` (ids from `POST /uploads`, in page order) |
+| POST   | `/uploads` | `multipart/form-data`: `image` (one). Returns the file's `id`. Unsaved uploads are purged after 24 h |
+| DELETE | `/uploads/{id}` | Removes your own unsaved upload |
+| POST   | `/testpapers/{id}/pages` | `application/json`: `{ kind, fileIds[] }` |
 | GET    | `/testpapers/{id}` | Returns `questionPaperPages[]` and `solutionKeyPages[]` |
 | PUT    | `/testpapers/{id}` | JSON `{ title, examType, academicYear?, examDate?, maxMarks?, description? }`. Uploader/admin |
 | DELETE | `/testpapers/{id}` | Uploader/admin |

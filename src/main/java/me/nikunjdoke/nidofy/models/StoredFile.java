@@ -6,6 +6,7 @@ import java.util.List;
 import java.time.LocalDate;
 
 import org.hibernate.annotations.BatchSize;
+import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.OnDelete;
@@ -46,6 +47,19 @@ public class StoredFile {
 	@CreationTimestamp
 	@Column(name = "created_at", updatable = false)
 	private LocalDateTime createdAt;
+
+	/** True after POST /uploads until a test paper claims the file. Stale pending files are purged. */
+	@ColumnDefault("false")
+	@Column(nullable = false)
+	private boolean pending;
+
+	public boolean isPending() {
+		return pending;
+	}
+
+	public void setPending(boolean pending) {
+		this.pending = pending;
+	}
 
 	public Long getId() {
 		return id;

@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import jakarta.persistence.criteria.Predicate;
+import me.nikunjdoke.nidofy.dtos.TestPaperCreateRequest;
 import me.nikunjdoke.nidofy.dtos.TestPaperUpdateRequest;
 import me.nikunjdoke.nidofy.exceptions.InvalidRequestException;
 import me.nikunjdoke.nidofy.exceptions.NotFoundException;
@@ -25,6 +26,7 @@ import me.nikunjdoke.nidofy.models.Subject;
 import me.nikunjdoke.nidofy.models.TestPaper;
 import me.nikunjdoke.nidofy.models.TestPaperPage;
 import me.nikunjdoke.nidofy.models.User;
+import me.nikunjdoke.nidofy.repositories.StoredFileRepository;
 import me.nikunjdoke.nidofy.repositories.SubjectRepository;
 import me.nikunjdoke.nidofy.repositories.TestPaperRepository;
 import me.nikunjdoke.nidofy.responses.PagedResponse;
@@ -37,9 +39,11 @@ public class TestPaperService {
 	private final FileStorageService storage;
 	private final CurrentUser currentUser;
 	private final AuditService audit;
+	private final StoredFileRepository files;
 
 	public TestPaperService(TestPaperRepository papers, SubjectRepository subjects, FileStorageService storage, CurrentUser currentUser,
-			AuditService audit) {
+			AuditService audit, StoredFileRepository files) {
+		this.files = files;
 		this.papers = papers;
 		this.subjects = subjects;
 		this.storage = storage;
@@ -78,6 +82,35 @@ public class TestPaperService {
 	@Transactional
 	public TestPaperResponse create(Long subjectId, String title, ExamType examType, String academicYear, LocalDate examDate,
 			Integer maxMarks, String description, List<MultipartFile> paperImages, List<MultipartFile> solutionImages) {
+		List<MultipartFile> paper = StudyMaterialService.nonEmpty(paperImages);
+		List<MultipartFile> solution = StudyMaterialService.nonEmpty(solutionImages);
+		if (paper.isEmpty() && solution.isEmpty())
+			throw new InvalidRequestException("Upload at least one image of the paper or its solution key!");
+
+		User me = currentUser.getManaged();
+		TestPaper t = newPaper(subjectId, title, examType, academicYear, examDate, maxMarks, description, me);
+		appendPages(t, PageKind.QUESTION_PAPER, paper, me);
+		appendPages(t, PageKind.SOLUTION_KEY, solution, me);
+		return saveCreated(t, paper.size(), solution.size());
+	}
+
+	/** Same as create, but the images were already uploaded one by one. */
+	@Transactional
+	public TestPaperResponse createFromUploads(Long subjectId, TestPaperCreateRequest r) {
+		List<Long> paper = checkIds(r.paperFileIds());
+		List<Long> solution = checkIds(r.solutionFileIds());
+		if (paper.isEmpty() && solution.isEmpty())
+			throw new InvalidRequestException("Upload at least one image of the paper or its solution key!");
+
+		User me = currentUser.getManaged();
+		TestPaper t = newPaper(subjectId, r.title(), r.examType(), r.academicYear(), r.examDate(), r.maxMarks(), r.description(), me);
+		attachUploads(t, PageKind.QUESTION_PAPER, paper, me);
+		attachUploads(t, PageKind.SOLUTION_KEY, solution, me);
+		return saveCreated(t, paper.size(), solution.size());
+	}
+
+	private TestPaper newPaper(Long subjectId, String title, ExamType examType, String academicYear, LocalDate examDate,
+			Integer maxMarks, String description, User me) {
 		Subject subject = subjects.findById(subjectId)
 				.orElseThrow(() -> new NotFoundException("No subject with id %d exists!".formatted(subjectId)));
 		title = Texts.required(title, "title", 200);
@@ -85,12 +118,6 @@ public class TestPaperService {
 		description = Texts.optional(description, "description", 1000);
 		if (maxMarks != null && maxMarks < 1)
 			throw new InvalidRequestException("'maxMarks' must be at least 1!");
-		List<MultipartFile> paper = StudyMaterialService.nonEmpty(paperImages);
-		List<MultipartFile> solution = StudyMaterialService.nonEmpty(solutionImages);
-		if (paper.isEmpty() && solution.isEmpty())
-			throw new InvalidRequestException("Upload at least one image of the paper or its solution key!");
-
-		User me = currentUser.getManaged();
 		TestPaper t = new TestPaper();
 		t.setSubject(subject);
 		t.setTitle(title);
@@ -100,13 +127,14 @@ public class TestPaperService {
 		t.setMaxMarks(maxMarks);
 		t.setDescription(description);
 		t.setUploadedBy(me);
-		t = papers.save(t);
-		appendPages(t, PageKind.QUESTION_PAPER, paper, me);
-		appendPages(t, PageKind.SOLUTION_KEY, solution, me);
+		return papers.save(t);
+	}
+
+	private TestPaperResponse saveCreated(TestPaper t, int paperPages, int solutionPages) {
 		t = papers.save(t);
 
 		audit.log(AuditAction.TESTPAPER_CREATED, "TestPaper", t.getId(), "subjectId=%d title=%s paperPages=%d solutionPages=%d"
-				.formatted(subjectId, title, paper.size(), solution.size()));
+				.formatted(t.getSubject().getId(), t.getTitle(), paperPages, solutionPages));
 		return TestPaperResponse.of(t);
 	}
 
@@ -136,6 +164,16 @@ public class TestPaperService {
 		appendPages(t, kind, real, currentUser.getManaged());
 		t = papers.save(t);
 		audit.log(AuditAction.TESTPAPER_PAGES_ADDED, "TestPaper", id, "kind=%s count=%d".formatted(kind, real.size()));
+		return TestPaperResponse.of(t);
+	}
+
+	@Transactional
+	public TestPaperResponse addUploadedPages(Long id, PageKind kind, List<Long> fileIds) {
+		TestPaper t = find(id);
+		List<Long> ids = checkIds(fileIds);
+		attachUploads(t, kind, ids, currentUser.getManaged());
+		t = papers.save(t);
+		audit.log(AuditAction.TESTPAPER_PAGES_ADDED, "TestPaper", id, "kind=%s count=%d".formatted(kind, ids.size()));
 		return TestPaperResponse.of(t);
 	}
 
@@ -180,16 +218,34 @@ public class TestPaperService {
 	}
 
 	private void appendPages(TestPaper t, PageKind kind, List<MultipartFile> images, User uploader) {
-		int next = t.getPages().stream().filter(p -> p.getKind() == kind).mapToInt(TestPaperPage::getPageNumber).max().orElse(0) + 1;
-		for (MultipartFile img : images) {
-			StoredFile f = storage.storeImage(img, FileStorageService.Category.TESTPAPER, uploader);
-			TestPaperPage page = new TestPaperPage();
-			page.setTestPaper(t);
-			page.setKind(kind);
-			page.setPageNumber(next++);
-			page.setFile(f);
-			t.getPages().add(page);
+		for (MultipartFile img : images)
+			addPage(t, kind, storage.storeImage(img, FileStorageService.Category.TESTPAPER, uploader));
+	}
+
+	private void attachUploads(TestPaper t, PageKind kind, List<Long> fileIds, User uploader) {
+		for (Long fileId : fileIds) {
+			if (fileId == null || files.claim(fileId, uploader.getId()) != 1)
+				throw new InvalidRequestException("An uploaded image is no longer available. Remove it and add it again!");
+			addPage(t, kind, files.findById(fileId).orElseThrow());
 		}
+	}
+
+	private void addPage(TestPaper t, PageKind kind, StoredFile f) {
+		int next = t.getPages().stream().filter(p -> p.getKind() == kind).mapToInt(TestPaperPage::getPageNumber).max().orElse(0) + 1;
+		TestPaperPage page = new TestPaperPage();
+		page.setTestPaper(t);
+		page.setKind(kind);
+		page.setPageNumber(next);
+		page.setFile(f);
+		t.getPages().add(page);
+	}
+
+	private static List<Long> checkIds(List<Long> ids) {
+		if (ids == null)
+			return List.of();
+		if (ids.size() > FileStorageService.MAX_FILES_PER_REQUEST)
+			throw new InvalidRequestException("At most %d files can be uploaded at once!".formatted(FileStorageService.MAX_FILES_PER_REQUEST));
+		return ids;
 	}
 
 	private TestPaper find(Long id) {

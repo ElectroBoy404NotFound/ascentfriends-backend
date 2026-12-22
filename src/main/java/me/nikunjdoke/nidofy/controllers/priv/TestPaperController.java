@@ -11,6 +11,8 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import jakarta.validation.Valid;
+import me.nikunjdoke.nidofy.dtos.TestPaperCreateRequest;
+import me.nikunjdoke.nidofy.dtos.TestPaperPagesRequest;
 import me.nikunjdoke.nidofy.dtos.TestPaperUpdateRequest;
 import me.nikunjdoke.nidofy.models.ExamType;
 import me.nikunjdoke.nidofy.models.PageKind;
@@ -58,6 +60,17 @@ public class TestPaperController {
 			@RequestParam(value = "solutionImages", required = false) List<MultipartFile> solutionImages) {
 		return ResponseEntity.status(HttpStatus.CREATED)
 				.body(papers.create(subjectId, title, examType, academicYear, examDate, maxMarks, description, paperImages, solutionImages));
+	}
+
+	/** application/json: saves a test paper made of images already sent to POST /uploads. */
+	@PostMapping(value = "/subjects/{subjectId}/testpapers", consumes = MediaType.APPLICATION_JSON_VALUE)
+	public ResponseEntity<TestPaperResponse> createFromUploads(@PathVariable Long subjectId, @RequestBody TestPaperCreateRequest request) {
+		return ResponseEntity.status(HttpStatus.CREATED).body(papers.createFromUploads(subjectId, request));
+	}
+
+	@PostMapping(value = "/testpapers/{id}/pages", consumes = MediaType.APPLICATION_JSON_VALUE)
+	public TestPaperResponse addUploadedPages(@PathVariable Long id, @Valid @RequestBody TestPaperPagesRequest request) {
+		return papers.addUploadedPages(id, request.kind(), request.fileIds());
 	}
 
 	@GetMapping("/testpapers/{id}")

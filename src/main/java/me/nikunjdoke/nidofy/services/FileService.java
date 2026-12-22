@@ -27,6 +27,8 @@ public class FileService {
 	public StoredFile getForDownload(Long id) {
 		currentUser.get();
 		StoredFile f = files.findById(id).orElseThrow(() -> new NotFoundException("No file with id %d exists!".formatted(id)));
+		if (f.isPending() && !currentUser.isOwnerOrAdmin(f.getUploadedBy()))
+			throw new NotFoundException("No file with id %d exists!".formatted(id));
 		drawings.findByPreviewFileId(id).ifPresent(d -> {
 			if (d.getVisibility() == DrawingVisibility.PRIVATE && !currentUser.isOwnerOrAdmin(d.getOwner()))
 				throw new NotFoundException("No file with id %d exists!".formatted(id));

@@ -2,6 +2,8 @@ package me.nikunjdoke.nidofy.models;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import java.util.List;
 import java.time.LocalDate;
 
@@ -25,6 +27,25 @@ public class TestPaper {
 	@ManyToOne(fetch = FetchType.LAZY, optional = false)
 	@JoinColumn(name = "subject_id", nullable = false)
 	private Subject subject;
+
+	/** Subjects beyond the primary one above (mock tests can span several). */
+	@ManyToMany
+	@JoinTable(name = "test_paper_subjects", joinColumns = @JoinColumn(name = "test_paper_id"), inverseJoinColumns = @JoinColumn(name = "subject_id"))
+	@BatchSize(size = 50)
+	private Set<Subject> extraSubjects = new LinkedHashSet<>();
+
+	@ManyToMany
+	@JoinTable(name = "test_paper_chapters", joinColumns = @JoinColumn(name = "test_paper_id"), inverseJoinColumns = @JoinColumn(name = "chapter_id"))
+	@BatchSize(size = 50)
+	private Set<Chapter> chapters = new LinkedHashSet<>();
+
+	public Set<Subject> getExtraSubjects() {
+		return extraSubjects;
+	}
+
+	public Set<Chapter> getChapters() {
+		return chapters;
+	}
 
 	@Column(nullable = false, length = 200)
 	private String title;

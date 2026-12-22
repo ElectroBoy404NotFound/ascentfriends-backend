@@ -15,6 +15,7 @@ import me.nikunjdoke.nidofy.models.Subject;
 import me.nikunjdoke.nidofy.repositories.ChapterRepository;
 import me.nikunjdoke.nidofy.repositories.StudyMaterialRepository;
 import me.nikunjdoke.nidofy.repositories.SubjectRepository;
+import me.nikunjdoke.nidofy.repositories.TestPaperRepository;
 import me.nikunjdoke.nidofy.responses.ChapterResponse;
 
 @Service
@@ -25,9 +26,11 @@ public class ChapterService {
 	private final StudyMaterialService materialService;
 	private final CurrentUser currentUser;
 	private final AuditService audit;
+	private final TestPaperRepository testPapers;
 
 	public ChapterService(ChapterRepository chapters, SubjectRepository subjects, StudyMaterialRepository materials,
-			StudyMaterialService materialService, CurrentUser currentUser, AuditService audit) {
+			StudyMaterialService materialService, CurrentUser currentUser, AuditService audit, TestPaperRepository testPapers) {
+		this.testPapers = testPapers;
 		this.chapters = chapters;
 		this.subjects = subjects;
 		this.materials = materials;
@@ -101,6 +104,7 @@ public class ChapterService {
 	@Transactional
 	public void deleteCascade(Chapter c) {
 		materialService.deleteAllInChapter(c.getId());
+		testPapers.findByChaptersId(c.getId()).forEach(t -> t.getChapters().remove(c));
 		chapters.delete(c);
 	}
 

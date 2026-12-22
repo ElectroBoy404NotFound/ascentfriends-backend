@@ -2,7 +2,11 @@ package me.nikunjdoke.nidofy.services;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Stream;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -12,13 +16,17 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
+import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.Predicate;
+import jakarta.persistence.criteria.Root;
+import jakarta.persistence.criteria.Subquery;
 import me.nikunjdoke.nidofy.dtos.TestPaperCreateRequest;
 import me.nikunjdoke.nidofy.dtos.TestPaperUpdateRequest;
 import me.nikunjdoke.nidofy.exceptions.InvalidRequestException;
 import me.nikunjdoke.nidofy.exceptions.NotFoundException;
 import me.nikunjdoke.nidofy.exceptions.UnprivilagedExpection;
 import me.nikunjdoke.nidofy.models.AuditAction;
+import me.nikunjdoke.nidofy.models.Chapter;
 import me.nikunjdoke.nidofy.models.ExamType;
 import me.nikunjdoke.nidofy.models.PageKind;
 import me.nikunjdoke.nidofy.models.StoredFile;
@@ -26,6 +34,7 @@ import me.nikunjdoke.nidofy.models.Subject;
 import me.nikunjdoke.nidofy.models.TestPaper;
 import me.nikunjdoke.nidofy.models.TestPaperPage;
 import me.nikunjdoke.nidofy.models.User;
+import me.nikunjdoke.nidofy.repositories.ChapterRepository;
 import me.nikunjdoke.nidofy.repositories.StoredFileRepository;
 import me.nikunjdoke.nidofy.repositories.SubjectRepository;
 import me.nikunjdoke.nidofy.repositories.TestPaperRepository;
@@ -40,10 +49,12 @@ public class TestPaperService {
 	private final CurrentUser currentUser;
 	private final AuditService audit;
 	private final StoredFileRepository files;
+	private final ChapterRepository chapters;
 
 	public TestPaperService(TestPaperRepository papers, SubjectRepository subjects, FileStorageService storage, CurrentUser currentUser,
-			AuditService audit, StoredFileRepository files) {
+			AuditService audit, StoredFileRepository files, ChapterRepository chapters) {
 		this.files = files;
+		this.chapters = chapters;
 		this.papers = papers;
 		this.subjects = subjects;
 		this.storage = storage;
@@ -55,8 +66,13 @@ public class TestPaperService {
 	public PagedResponse<TestPaperResponse> search(Long subjectId, ExamType examType, String academicYear, String q, int page, int size) {
 		Specification<TestPaper> spec = (root, query, cb) -> {
 			List<Predicate> ps = new ArrayList<>();
-			if (subjectId != null)
-				ps.add(cb.equal(root.get("subject").get("id"), subjectId));
+			if (subjectId != null) {
+				Subquery<Long> extra = query.subquery(Long.class);
+				Root<TestPaper> paper = extra.correlate(root);
+				Join<TestPaper, Subject> s = paper.join("extraSubjects");
+				extra.select(s.<Long>get("id")).where(cb.equal(s.get("id"), subjectId));
+				ps.add(cb.or(cb.equal(root.get("subject").get("id"), subjectId), cb.exists(extra)));
+			}
 			if (examType != null)
 				ps.add(cb.equal(root.get("examType"), examType));
 			if (academicYear != null && !academicYear.isBlank())
@@ -104,6 +120,8 @@ public class TestPaperService {
 
 		User me = currentUser.getManaged();
 		TestPaper t = newPaper(subjectId, r.title(), r.examType(), r.academicYear(), r.examDate(), r.maxMarks(), r.description(), me);
+		List<Long> subjectIds = Stream.concat(Stream.of(subjectId), r.subjectIds() == null ? Stream.empty() : r.subjectIds().stream()).toList();
+		applyCoverage(t, subjectIds, r.chapterIds());
 		attachUploads(t, PageKind.QUESTION_PAPER, paper, me);
 		attachUploads(t, PageKind.SOLUTION_KEY, solution, me);
 		return saveCreated(t, paper.size(), solution.size());
@@ -149,6 +167,11 @@ public class TestPaperService {
 		t.setExamDate(r.examDate());
 		t.setMaxMarks(r.maxMarks());
 		t.setDescription(Texts.blankToNull(r.description()));
+		if (r.subjectIds() != null || r.chapterIds() != null) {
+			List<Long> subjectIds = r.subjectIds() != null ? r.subjectIds()
+					: Stream.concat(Stream.of(t.getSubject()), t.getExtraSubjects().stream()).map(Subject::getId).toList();
+			applyCoverage(t, subjectIds, r.chapterIds());
+		}
 		t = papers.save(t);
 		audit.log(AuditAction.TESTPAPER_UPDATED, "TestPaper", id, "title: '%s' -> '%s'".formatted(oldTitle, t.getTitle()));
 		return TestPaperResponse.of(t);
@@ -207,8 +230,45 @@ public class TestPaperService {
 	/** No permission check - used when a whole subject is deleted. */
 	@Transactional
 	public void deleteAllInSubject(Long subjectId) {
-		for (TestPaper t : papers.findBySubjectId(subjectId))
-			removeWithFiles(t);
+		for (TestPaper t : papers.findBySubjectId(subjectId)) {
+			t.getExtraSubjects().removeIf(s -> s.getId().equals(subjectId));
+			if (!t.getSubject().getId().equals(subjectId))
+				continue;
+			if (t.getExtraSubjects().isEmpty()) {
+				removeWithFiles(t);
+				continue;
+			}
+			// the paper covers other subjects too, so keep it and promote one of them
+			Subject next = t.getExtraSubjects().iterator().next();
+			t.getExtraSubjects().remove(next);
+			t.setSubject(next);
+		}
+	}
+
+	/** Sets the covered subjects and chapters. A null chapterIds keeps the chapters that still fit. */
+	private void applyCoverage(TestPaper t, List<Long> subjectIds, List<Long> chapterIds) {
+		Set<Long> ids = subjectIds.stream().filter(Objects::nonNull).collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new));
+		if (ids.isEmpty())
+			throw new InvalidRequestException("Pick at least one subject!");
+		List<Subject> selected = ids.stream().map(id -> subjects.findById(id)
+				.orElseThrow(() -> new NotFoundException("No subject with id %d exists!".formatted(id)))).toList();
+		Subject primary = ids.contains(t.getSubject().getId()) ? t.getSubject() : selected.get(0);
+		t.setSubject(primary);
+		t.getExtraSubjects().clear();
+		selected.stream().filter(s -> !s.getId().equals(primary.getId())).forEach(t.getExtraSubjects()::add);
+
+		if (chapterIds == null) {
+			t.getChapters().removeIf(c -> !ids.contains(c.getSubject().getId()));
+			return;
+		}
+		t.getChapters().clear();
+		for (Long chapterId : chapterIds.stream().filter(Objects::nonNull).distinct().toList()) {
+			Chapter c = chapters.findById(chapterId)
+					.orElseThrow(() -> new NotFoundException("No chapter with id %d exists!".formatted(chapterId)));
+			if (!ids.contains(c.getSubject().getId()))
+				throw new InvalidRequestException("Chapter '%s' isn't part of the selected subjects!".formatted(c.getTitle()));
+			t.getChapters().add(c);
+		}
 	}
 
 	private void removeWithFiles(TestPaper t) {

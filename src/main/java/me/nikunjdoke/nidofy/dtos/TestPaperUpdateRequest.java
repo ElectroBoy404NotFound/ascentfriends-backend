@@ -1,6 +1,7 @@
 package me.nikunjdoke.nidofy.dtos;
 
 import java.time.LocalDate;
+import java.util.List;
 
 import me.nikunjdoke.nidofy.models.ExamType;
 
@@ -15,5 +16,7 @@ public record TestPaperUpdateRequest(
 		@Size(max = 20) String academicYear,
 		LocalDate examDate,
 		@Min(1) Integer maxMarks,
-		@Size(max = 1000) String description) {
+		@Size(max = 1000) String description,
+		List<Long> subjectIds,
+		List<Long> chapterIds) {
 }

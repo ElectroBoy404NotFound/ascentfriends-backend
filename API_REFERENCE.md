@@ -400,3 +400,11 @@ Recorded actions: `USER_SIGNUP USER_LOGIN USER_LOGIN_FAILED USER_LOGOUT TOKEN_RE
 PASSWORD_RESET_COMPLETED ADMIN_USER_UPDATED ADMIN_USER_DELETED SUBJECT_* CHAPTER_* MATERIAL_* MATERIAL_FILE_ADDED
 MATERIAL_FILE_REMOVED TESTPAPER_* TESTPAPER_PAGES_ADDED TESTPAPER_PAGE_REMOVED DRAWING_*` (`*` = `CREATED`, `UPDATED`, `DELETED`).
 Passwords/OTPs are never written to the log. Plain reads/downloads are not logged.
+
+## Messages
+
+| Method | Path | Notes |
+|---|---|---|
+| GET    | `/messages?page&size` | Newest first, paged (max 100) |
+| POST   | `/messages` | `{ content }`, up to 1000 characters |
+| DELETE | `/messages/{id}` | Author or admin |

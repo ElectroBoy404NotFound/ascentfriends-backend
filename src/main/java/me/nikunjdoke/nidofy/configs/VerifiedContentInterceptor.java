@@ -15,7 +15,7 @@ import me.nikunjdoke.nidofy.models.User;
 @Configuration
 public class VerifiedContentInterceptor implements WebMvcConfigurer {
 
-	private static final String[] CONTENT_PATHS = { "/subjects/**", "/chapters/**", "/materials/**", "/testpapers/**", "/drawings/**", "/files/**", "/uploads/**" };
+	private static final String[] CONTENT_PATHS = { "/subjects/**", "/chapters/**", "/materials/**", "/testpapers/**", "/drawings/**", "/files/**", "/uploads/**", "/messages/**" };
 
 	@Override
 	public void addInterceptors(InterceptorRegistry registry) {

@@ -286,7 +286,10 @@ public class TestPaperService {
 		for (Long fileId : fileIds) {
 			if (fileId == null || files.claim(fileId, uploader.getId()) != 1)
 				throw new InvalidRequestException("An uploaded image is no longer available. Remove it and add it again!");
-			addPage(t, kind, files.findById(fileId).orElseThrow());
+			StoredFile f = files.findById(fileId).orElseThrow();
+			if (!f.getContentType().startsWith("image/"))
+				throw new InvalidRequestException("Only image files (jpg, png, webp, gif) are allowed here!");
+			addPage(t, kind, f);
 		}
 	}
 

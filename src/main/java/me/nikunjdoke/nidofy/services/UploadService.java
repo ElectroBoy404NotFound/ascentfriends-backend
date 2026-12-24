@@ -16,10 +16,10 @@ import me.nikunjdoke.nidofy.models.User;
 import me.nikunjdoke.nidofy.repositories.StoredFileRepository;
 import me.nikunjdoke.nidofy.responses.FileResponse;
 
-/** Images uploaded ahead of the form submit. */
+/** Files uploaded ahead of the form submit. */
 @Service
 public class UploadService {
-	private static final int MAX_PENDING_PER_USER = 100;
+	private static final int MAX_PENDING_PER_USER = 300;
 
 	private final StoredFileRepository files;
 	private final FileStorageService storage;
@@ -32,11 +32,12 @@ public class UploadService {
 	}
 
 	@Transactional
-	public FileResponse uploadImage(MultipartFile image) {
+	public FileResponse upload(MultipartFile file, boolean material) {
 		User me = currentUser.getManaged();
 		if (files.countByUploadedByIdAndPendingTrue(me.getId()) >= MAX_PENDING_PER_USER)
 			throw new InvalidRequestException("Too many unsaved uploads. Save or remove some first!");
-		StoredFile f = storage.storeImage(image, FileStorageService.Category.TESTPAPER, me);
+		StoredFile f = material ? storage.storeAny(file, FileStorageService.Category.MATERIAL, me)
+				: storage.storeImage(file, FileStorageService.Category.TESTPAPER, me);
 		f.setPending(true);
 		return FileResponse.of(f);
 	}

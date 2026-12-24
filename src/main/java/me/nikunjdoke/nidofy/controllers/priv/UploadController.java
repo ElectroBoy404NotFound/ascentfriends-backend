@@ -18,10 +18,13 @@ public class UploadController {
 		this.uploads = uploads;
 	}
 
-	/** multipart/form-data: image (exactly one per request). */
+	/** multipart/form-data with one file. kind=material accepts documents (field "file"), otherwise an "image". */
 	@PostMapping(value = "/uploads", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-	public ResponseEntity<FileResponse> upload(@RequestParam("image") MultipartFile image) {
-		return ResponseEntity.status(HttpStatus.CREATED).body(uploads.uploadImage(image));
+	public ResponseEntity<FileResponse> upload(@RequestParam(value = "image", required = false) MultipartFile image,
+			@RequestParam(value = "file", required = false) MultipartFile file,
+			@RequestParam(required = false) String kind) {
+		boolean material = "material".equals(kind);
+		return ResponseEntity.status(HttpStatus.CREATED).body(uploads.upload(file != null ? file : image, material));
 	}
 
 	@DeleteMapping("/uploads/{id}")

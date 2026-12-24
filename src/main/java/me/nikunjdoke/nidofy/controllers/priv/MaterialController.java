@@ -9,6 +9,8 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import jakarta.validation.Valid;
+import me.nikunjdoke.nidofy.dtos.MaterialCreateRequest;
+import me.nikunjdoke.nidofy.dtos.MaterialFilesRequest;
 import me.nikunjdoke.nidofy.dtos.MaterialUpdateRequest;
 import me.nikunjdoke.nidofy.models.MaterialCategory;
 import me.nikunjdoke.nidofy.responses.MaterialResponse;
@@ -46,6 +48,17 @@ public class MaterialController {
 			@RequestParam(defaultValue = "NOTES") MaterialCategory category,
 			@RequestParam(value = "files", required = false) List<MultipartFile> files) {
 		return ResponseEntity.status(HttpStatus.CREATED).body(materials.create(chapterId, title, description, textContent, category, files));
+	}
+
+	/** application/json: a material made of files already sent to POST /uploads?kind=material. */
+	@PostMapping(value = "/chapters/{chapterId}/materials", consumes = MediaType.APPLICATION_JSON_VALUE)
+	public ResponseEntity<MaterialResponse> createFromUploads(@PathVariable Long chapterId, @RequestBody MaterialCreateRequest request) {
+		return ResponseEntity.status(HttpStatus.CREATED).body(materials.createFromUploads(chapterId, request));
+	}
+
+	@PostMapping(value = "/materials/{id}/files", consumes = MediaType.APPLICATION_JSON_VALUE)
+	public MaterialResponse addUploadedFiles(@PathVariable Long id, @Valid @RequestBody MaterialFilesRequest request) {
+		return materials.addUploadedFiles(id, request.fileIds());
 	}
 
 	@GetMapping("/materials/{id}")

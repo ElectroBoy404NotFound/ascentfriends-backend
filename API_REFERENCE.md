@@ -408,3 +408,7 @@ Passwords/OTPs are never written to the log. Plain reads/downloads are not logge
 | GET    | `/messages?page&size` | Newest first, paged (max 100) |
 | POST   | `/messages` | `{ content }`, up to 1000 characters |
 | DELETE | `/messages/{id}` | Author or admin |
+
+## Materials from uploads
+
+`POST /uploads?kind=material` (field `file`) accepts documents and images. `POST /chapters/{id}/materials` and `POST /materials/{id}/files` also take JSON with `fileIds[]` (max 100 files per material). Create and `PUT /materials/{id}` take `chapterIds[]`; responses include `chapters[]`.

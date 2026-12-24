@@ -61,6 +61,19 @@ public class StoredFile {
 		this.pending = pending;
 	}
 
+	/** Position within a study material (parallel uploads can finish out of order). */
+	@ColumnDefault("0")
+	@Column(name = "sort_order", nullable = false)
+	private int sortOrder;
+
+	public int getSortOrder() {
+		return sortOrder;
+	}
+
+	public void setSortOrder(int sortOrder) {
+		this.sortOrder = sortOrder;
+	}
+
 	public Long getId() {
 		return id;
 	}

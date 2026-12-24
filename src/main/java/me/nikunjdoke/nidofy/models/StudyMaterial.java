@@ -2,6 +2,8 @@ package me.nikunjdoke.nidofy.models;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import java.util.List;
 import java.time.LocalDate;
 
@@ -26,6 +28,16 @@ public class StudyMaterial {
 	@JoinColumn(name = "chapter_id", nullable = false)
 	private Chapter chapter;
 
+	/** Chapters beyond the primary one above; they may belong to other subjects. */
+	@ManyToMany
+	@JoinTable(name = "study_material_chapters", joinColumns = @JoinColumn(name = "material_id"), inverseJoinColumns = @JoinColumn(name = "chapter_id"))
+	@BatchSize(size = 50)
+	private Set<Chapter> extraChapters = new LinkedHashSet<>();
+
+	public Set<Chapter> getExtraChapters() {
+		return extraChapters;
+	}
+
 	@Column(nullable = false, length = 200)
 	private String title;
 
@@ -48,7 +60,7 @@ public class StudyMaterial {
 
 	@OneToMany(cascade = CascadeType.ALL, orphanRemoval = true)
 	@JoinColumn(name = "material_id")
-	@OrderBy("id ASC")
+	@OrderBy("sortOrder ASC, id ASC")
 	@BatchSize(size = 50)
 	private List<StoredFile> files = new ArrayList<>();
 
